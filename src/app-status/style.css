@@ -17,11 +17,10 @@
 }
 .app-status > details > summary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  min-height: 44px;
+  gap: 8px;
+  min-height: 48px;
   padding: 0.4rem 0.6rem;
   font-weight: 500;
   cursor: pointer;
@@ -33,30 +32,72 @@
 .app-status-label {
   white-space: nowrap;
 }
-.app-status-label > span {
-  display: inline-block;
+.app-status-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.app-status details[open] .app-status-label > span {
-  transform: rotate(180deg);
-}
-.app-status .release-status {
-  display: flex;
+.lab-header-visual {
+  position: relative;
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  font-size: inherit;
-  margin: 0;
-  min-width: 0;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
 }
-.app-status .app-status-badge {
-  padding: 0.12rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.2rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  line-height: 1.4;
+.lab-header-visual svg {
+  fill: currentColor;
 }
-.app-status .app-update-badge {
-  border-color: var(--accent);
-  font-weight: 650;
+.lab-header-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  background: var(--accent);
+  color: white;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+}
+.lab-header-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.lab-header-badge[data-badge="update"] {
+  width: 10px;
+  height: 10px;
+}
+.lab-header-badge[data-badge="ready"] {
+  background: #176b5b;
+}
+.lab-header-badge[data-badge="busy"] {
+  background: #175cd3;
+}
+.lab-header-badge[data-badge="neutral"] {
+  background: #52616b;
+}
+.lab-header-badge[data-badge="unavailable"] {
+  background: #b42318;
+}
+.lab-header-badge[data-badge="paused"] {
+  background: #946200;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-header-badge[data-badge="busy"] svg {
+    animation: lab-status-spin 1s linear infinite;
+  }
+}
+@keyframes lab-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .app-status-content {
   position: fixed;

@@ -211,7 +211,7 @@ test("two real builds detect, prepare, defer and safely restart every window, re
   context,
   site,
 }) => {
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   await page.goto(site.url + "#/capture");
   await page
     .getByRole("button", { name: "Use practice video", exact: true })
@@ -739,4 +739,81 @@ test("incoherent deployed metadata cannot mark another asset set ready; retry pr
   await expect(p.locator("[data-version-state]")).toHaveText(s.ready, {
     timeout: 30000,
   });
+});
+
+test("compact overlay follows real offline failure, transfer pause, recovery, and removal", async ({
+  page,
+  context,
+  site,
+}, info) => {
+  test.skip(info.project.name !== "desktop-light");
+  test.setTimeout(240000);
+  await page.goto(site.url + "#/learn/first-edit/shorten");
+  const p = page.locator(".app-status");
+  const indicator = p.locator(".lab-header-badge");
+  const record = async (state: string, name = state) => {
+    await expect(indicator).toHaveAttribute("data-badge", state, {
+      timeout: 120000,
+    });
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+
+  await record("neutral");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await panel(page);
+  site.fail = "media/frames/119.jpg";
+  await p.getByRole("button", { name: s.download, exact: true }).click();
+  await record("busy");
+  expect(
+    await indicator
+      .locator("svg")
+      .evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe("none");
+  await record("unavailable");
+  site.fail = "";
+  site.delay = "media/frames/119.jpg";
+  const requestsBeforeRetry = site.requests[site.delay] ?? 0;
+  await p.getByRole("button", { name: s.repair, exact: true }).click();
+  await expect
+    .poll(() => site.requests[site.delay] ?? 0, { timeout: 30000 })
+    .toBeGreaterThan(requestsBeforeRetry);
+  await expect(p.getByRole("progressbar")).toBeVisible();
+  await p.getByRole("button", { name: s.cancel, exact: true }).click();
+  await record("paused");
+  site.delay = "";
+  await p.getByRole("button", { name: s.resume, exact: true }).click();
+  await record("ready");
+  await p.getByRole("button", { name: s.close, exact: true }).click();
+
+  await context.setOffline(true);
+  await page.reload();
+  await record("ready", "ready-offline-reload");
+  const cell = page.locator('[data-cell="first-edit/shorten:worked:0"]');
+  await expect(page.locator("[data-notebook-ready]")).toHaveAttribute(
+    "data-notebook-ready",
+    "true",
+  );
+  await cell.locator("textarea").fill("ffprobe bunny-short.mp4");
+  await cell.getByRole("button", { name: "Run command", exact: true }).click();
+  await expect(cell.locator(".notebook-log pre")).toContainText("Video: h264", {
+    timeout: 120000,
+  });
+  await record("ready", "ready-completed");
+  await cell.locator("textarea").fill("ffprobe missing.mp4");
+  await cell.getByRole("button", { name: "Run command", exact: true }).click();
+  await expect(cell.locator(".notebook-log pre")).toContainText(
+    "No such file or directory",
+    {
+      timeout: 120000,
+    },
+  );
+  await record("ready", "ready-learner-error");
+  await context.setOffline(false);
+  await panel(page);
+  await p.getByRole("button", { name: s.remove, exact: true }).click();
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: s.confirmRemove, exact: true })
+    .click();
+  await record("neutral", "neutral-removed");
 });

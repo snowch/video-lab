@@ -27,6 +27,7 @@ export const appStatusStrings = {
   offlineIdle: "Not saved for offline use",
   offlineSaving: "Saving for offline use",
   offlineReady: "Available offline",
+  verifyingOffline: "Checking offline copy",
   offlineIncomplete: "Offline download incomplete",
   offlineUnavailable: "Offline access unavailable",
   download: "Download for offline use",

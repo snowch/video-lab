@@ -30,6 +30,7 @@ export function useAppStatus() {
     | "offlineUnavailable"
   >(supported ? "offlineIdle" : "offlineUnavailable");
   const [size, setSize] = useState<number>();
+  const [checkingOffline, setCheckingOffline] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [wantOffline, setWantOffline] = useState(false);
   const [ready, setReady] = useState(false),
@@ -67,10 +68,13 @@ export function useAppStatus() {
         setOffline("offlineIdle");
         return;
       }
-      const [lessons, tools] = await Promise.all([
-        workerMessage(reg.active, "STATUS"),
-        workerMessage(reg.active, "ENCODER_STATUS"),
-      ]);
+      setCheckingOffline(true);
+      // STATUS verifies both the lesson and encoder inventories in the current
+      // worker. Only older workers need a separate ENCODER_STATUS request.
+      const lessons = await workerMessage(reg.active, "STATUS");
+      const toolsReady =
+        lessons.toolsReady ??
+        (await workerMessage(reg.active, "ENCODER_STATUS")).ready;
       if (
         !mounted.current ||
         busy.current ||
@@ -79,16 +83,16 @@ export function useAppStatus() {
         return;
       if (lessons.total !== undefined) setSize(lessons.total);
       setWantOffline(lessons.offlineWanted === true);
-      const complete = lessons.ready && tools.ready;
+      const complete = lessons.ready && toolsReady;
       setReady(complete);
       setOffline(
         complete
           ? "offlineReady"
-          : lessons.ready || tools.ready || (lessons.count ?? 0) > 0
+          : lessons.ready || toolsReady || (lessons.count ?? 0) > 0
             ? "offlineIncomplete"
             : "offlineIdle",
       );
-      if (reg.waiting ?? reg.active) {
+      if (reg.waiting || lessons.prepared !== false) {
         const state = await workerMessage(
           (reg.waiting ?? reg.active)!,
           "DETAILS",
@@ -119,6 +123,9 @@ export function useAppStatus() {
         setReady(false);
         setOffline("offlineUnavailable");
       }
+    } finally {
+      if (mounted.current && request === refreshGeneration.current)
+        setCheckingOffline(false);
     }
   }, [scope, supported]);
   refreshRef.current = refresh;
@@ -237,6 +244,7 @@ export function useAppStatus() {
     if (busy.current || !online || !supported) return;
     busy.current = true;
     refreshGeneration.current++;
+    setCheckingOffline(false);
     cancelled.current = false;
     setCancelling(false);
     setInterrupted(false);
@@ -344,6 +352,7 @@ export function useAppStatus() {
     if (busy.current) return;
     busy.current = true;
     refreshGeneration.current++;
+    setCheckingOffline(false);
     setRemoving(true);
     setReady(false);
     try {
@@ -366,6 +375,7 @@ export function useAppStatus() {
       setPhase(null);
       setOffline("offlineIdle");
       setDownloadFailed(false);
+      setInterrupted(false);
       notify();
     } catch {
       setOffline("offlineUnavailable");
@@ -381,6 +391,7 @@ export function useAppStatus() {
     offline,
     size,
     progress,
+    checkingOffline,
     ready,
     saving,
     removing,
