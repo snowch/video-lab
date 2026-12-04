@@ -1,11 +1,10 @@
 // Copyright © 2026 Christopher Snow
 // Material Symbols Rounded cloud_download and check © Google, Apache-2.0.
 import type { useAppStatus } from "./useAppStatus";
-import { runningBuild } from "./identity";
 
 type AppStatus = ReturnType<typeof useAppStatus>;
 export type IndicatorState =
-  "ready" | "busy" | "neutral" | "unavailable" | "paused" | "update";
+  "ready" | "busy" | "neutral" | "unavailable" | "paused";
 
 /** Describe the offline/app operation, never the FFmpeg cell's execution. */
 export function indicatorState(
@@ -13,8 +12,6 @@ export function indicatorState(
     AppStatus,
     | "version"
     | "phase"
-    | "pending"
-    | "deployed"
     | "checkingOffline"
     | "saving"
     | "removing"
@@ -35,13 +32,10 @@ export function indicatorState(
     app.phase === "restarting"
   )
     return "busy";
-  if (app.phase === "updatePaused" || (app.interrupted && !app.ready))
-    return "paused";
-  // Preserve the prior visible cue for an available/prepared update. Neither
-  // failing a release check nor deferring an update invalidates a saved copy.
-  if (app.pending || (app.deployed && app.deployed.build !== runningBuild))
-    return "update";
+  // A known or interrupted update cannot hide the independently verified
+  // current copy. The release cue is rendered separately below.
   if (app.ready) return "ready";
+  if (app.phase === "updatePaused" || app.interrupted) return "paused";
   if (
     app.offline === "offlineUnavailable" ||
     app.offline === "offlineIncomplete" ||
@@ -52,7 +46,13 @@ export function indicatorState(
   return "neutral";
 }
 
-export function StatusIndicator({ state }: { state: IndicatorState }) {
+export function StatusIndicator({
+  state,
+  updateAvailable,
+}: {
+  state: IndicatorState;
+  updateAvailable: boolean;
+}) {
   return (
     <span className="lab-header-visual" aria-hidden="true">
       <svg
@@ -64,6 +64,7 @@ export function StatusIndicator({ state }: { state: IndicatorState }) {
       >
         <path d="M440-474v-242q-76 14-118 73.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41h480q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-48-22-89.5T600-680v-93q74 35 117 103.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260q-91 0-155.5-63T40-377q0-78 47-139t123-78q17-72 85-137t145-65q33 0 56.5 23.5T520-716v242l36-35q11-11 27.5-11t28.5 12q11 11 11 28t-11 28L508-348q-12 12-28 12t-28-12L348-452q-11-11-11.5-27.5T348-508q11-11 27.5-11.5T404-509l36 35Zm40-44Z" />
       </svg>
+      {updateAvailable && <span className="lab-header-update-dot" />}
       <span className="lab-header-badge" data-badge={state}>
         {state === "ready" && (
           <svg viewBox="0 -960 960 960" aria-hidden="true">

@@ -137,7 +137,10 @@ export function AppStatus() {
           aria-describedby="app-version-summary app-offline-summary"
           title={`${s.title}: ${versionLabel}. ${offlineLabel}`}
         >
-          <StatusIndicator state={indicatorState(app)} />
+          <StatusIndicator
+            state={indicatorState(app)}
+            updateAvailable={Boolean(available)}
+          />
           <span className="app-status-label">{s.title}</span>
           <span
             className="release-status app-status-sr-only"

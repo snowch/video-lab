@@ -817,3 +817,94 @@ test("compact overlay follows real offline failure, transfer pause, recovery, an
     .click();
   await record("neutral", "neutral-removed");
 });
+
+test("a real newer deployment never masks the verified current copy or its corruption", async ({
+  page,
+  site,
+}, info) => {
+  test.skip(info.project.name !== "desktop-light");
+  test.setTimeout(240000);
+  await page.goto(site.url + "#/");
+  await save(page);
+  const p = page.locator(".app-status");
+  const summary = p.locator("summary");
+  const statusBadge = p.locator(".lab-header-badge");
+  const updateDot = p.locator(".lab-header-update-dot");
+  await expect(statusBadge).toHaveAttribute("data-badge", "ready", {
+    timeout: 120000,
+  });
+  await expect(updateDot).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("verified-green.png") });
+
+  // The fixture serves a second production build with genuinely different assets.
+  site.release = 1;
+  await p.getByRole("button", { name: s.check, exact: true }).click();
+  await expect(p.locator("[data-version-state]")).toHaveText(s.outdated);
+  await expect(updateDot).toBeVisible();
+  await expect(statusBadge).toHaveAttribute("data-badge", "ready", {
+    timeout: 120000,
+  });
+  await expect(summary).toHaveAccessibleName(s.title);
+  await expect(summary).toHaveAccessibleDescription(
+    `${s.outdated} ${s.offlineSummary.offlineReady}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("verified-green-with-update.png"),
+  });
+  const geometry = await statusBadge.evaluate((status) => {
+    const b = status.getBoundingClientRect();
+    const visual = status.parentElement!.getBoundingClientRect();
+    const dot = status
+      .parentElement!.querySelector(".lab-header-update-dot")!
+      .getBoundingClientRect();
+    return {
+      size: [b.width, b.height],
+      bottomOffset: b.bottom - visual.bottom,
+      rightOffset: b.right - visual.right,
+      separate: dot.bottom <= b.top,
+    };
+  });
+  expect(geometry).toEqual({
+    size: [15, 15],
+    bottomOffset: 3,
+    rightOffset: 5,
+    separate: true,
+  });
+
+  // A real cached encoder resource is now corrupt. Trigger an actual inventory
+  // and retain the newer-release hint rather than masking its unavailability.
+  const manifest = JSON.parse(
+    await readFile("dist/encoder-manifest.json", "utf8"),
+  );
+  const asset = manifest.files.find((f: { path: string }) =>
+    f.path.endsWith(".wasm"),
+  ).path;
+  await page.evaluate(async (path) => {
+    for (const name of await caches.keys()) {
+      if (name.includes("video-lab-offline:/video-lab/:encoder:")) {
+        await (
+          await caches.open(name)
+        ).put(
+          new URL(path, location.href),
+          new Response("corrupt encoder bytes"),
+        );
+      }
+    }
+  }, asset);
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await expect(p.locator("[data-offline-ready]")).toHaveAttribute(
+    "data-offline-ready",
+    "false",
+    { timeout: 120000 },
+  );
+  await expect(statusBadge).toHaveAttribute("data-badge", "unavailable", {
+    timeout: 120000,
+  });
+  await expect(updateDot).toBeVisible();
+  await expect(summary).toHaveAccessibleDescription(
+    `${s.outdated} ${s.offlineSummary.offlineIncomplete}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("corrupt-red-with-update.png"),
+  });
+});

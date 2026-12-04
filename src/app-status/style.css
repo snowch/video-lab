@@ -70,9 +70,16 @@
   width: 11px;
   height: 11px;
 }
-.lab-header-badge[data-badge="update"] {
+/* Release freshness is independent of the actual lower-right status. */
+.lab-header-update-dot {
+  position: absolute;
+  top: -3px;
+  right: -5px;
   width: 10px;
   height: 10px;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
 }
 .lab-header-badge[data-badge="ready"] {
   background: #176b5b;

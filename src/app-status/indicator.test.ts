@@ -5,8 +5,6 @@ import { indicatorState } from "./indicator";
 const initial = {
   version: "latest",
   phase: null,
-  pending: false,
-  deployed: undefined,
   saving: false,
   checkingOffline: false,
   removing: false,
@@ -34,10 +32,11 @@ test("the overlay reflects actual offline availability and operations", () => {
   expect(indicatorState({ ...ready, version: "offlineCheck" })).toBe("ready");
   expect(indicatorState({ ...ready, version: "failedCheck" })).toBe("ready");
   expect(indicatorState({ ...ready, downloadFailed: true })).toBe("ready");
-  expect(indicatorState({ ...ready, pending: true })).toBe("update");
-  expect(indicatorState({ ...ready, pending: true, phase: "restarting" })).toBe(
-    "busy",
+  expect(indicatorState({ ...ready, phase: "restarting" })).toBe("busy");
+  expect(indicatorState({ ...ready, phase: "updatePaused" })).toBe("ready");
+  expect(indicatorState({ ...initial, phase: "updatePaused" })).toBe("paused");
+  expect(indicatorState({ ...initial, offline: "offlineIncomplete" })).toBe(
+    "unavailable",
   );
-  expect(indicatorState({ ...ready, phase: "updatePaused" })).toBe("paused");
   expect(indicatorState({ ...ready, removing: true })).toBe("busy");
 });
