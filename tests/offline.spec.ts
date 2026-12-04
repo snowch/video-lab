@@ -211,7 +211,7 @@ test("two real builds detect, prepare, defer and safely restart every window, re
   context,
   site,
 }) => {
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   await page.goto(site.url + "#/capture");
   await page
     .getByRole("button", { name: "Use practice video", exact: true })
@@ -738,5 +738,173 @@ test("incoherent deployed metadata cannot mark another asset set ready; retry pr
   await p.getByRole("button", { name: s.retry, exact: true }).click();
   await expect(p.locator("[data-version-state]")).toHaveText(s.ready, {
     timeout: 30000,
+  });
+});
+
+test("compact overlay follows real offline failure, transfer pause, recovery, and removal", async ({
+  page,
+  context,
+  site,
+}, info) => {
+  test.skip(info.project.name !== "desktop-light");
+  test.setTimeout(240000);
+  await page.goto(site.url + "#/learn/first-edit/shorten");
+  const p = page.locator(".app-status");
+  const indicator = p.locator(".lab-header-badge");
+  const record = async (state: string, name = state) => {
+    await expect(indicator).toHaveAttribute("data-badge", state, {
+      timeout: 120000,
+    });
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+
+  await record("neutral");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await panel(page);
+  site.fail = "media/frames/119.jpg";
+  await p.getByRole("button", { name: s.download, exact: true }).click();
+  await record("busy");
+  expect(
+    await indicator
+      .locator("svg")
+      .evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe("none");
+  await record("unavailable");
+  site.fail = "";
+  site.delay = "media/frames/119.jpg";
+  const requestsBeforeRetry = site.requests[site.delay] ?? 0;
+  await p.getByRole("button", { name: s.repair, exact: true }).click();
+  await expect
+    .poll(() => site.requests[site.delay] ?? 0, { timeout: 30000 })
+    .toBeGreaterThan(requestsBeforeRetry);
+  await expect(p.getByRole("progressbar")).toBeVisible();
+  await p.getByRole("button", { name: s.cancel, exact: true }).click();
+  await record("paused");
+  site.delay = "";
+  await p.getByRole("button", { name: s.resume, exact: true }).click();
+  await record("ready");
+  await p.getByRole("button", { name: s.close, exact: true }).click();
+
+  await context.setOffline(true);
+  await page.reload();
+  await record("ready", "ready-offline-reload");
+  const cell = page.locator('[data-cell="first-edit/shorten:worked:0"]');
+  await expect(page.locator("[data-notebook-ready]")).toHaveAttribute(
+    "data-notebook-ready",
+    "true",
+  );
+  await cell.locator("textarea").fill("ffprobe bunny-short.mp4");
+  await cell.getByRole("button", { name: "Run command", exact: true }).click();
+  await expect(cell.locator(".notebook-log pre")).toContainText("Video: h264", {
+    timeout: 120000,
+  });
+  await record("ready", "ready-completed");
+  await cell.locator("textarea").fill("ffprobe missing.mp4");
+  await cell.getByRole("button", { name: "Run command", exact: true }).click();
+  await expect(cell.locator(".notebook-log pre")).toContainText(
+    "No such file or directory",
+    {
+      timeout: 120000,
+    },
+  );
+  await record("ready", "ready-learner-error");
+  await context.setOffline(false);
+  await panel(page);
+  await p.getByRole("button", { name: s.remove, exact: true }).click();
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: s.confirmRemove, exact: true })
+    .click();
+  await record("neutral", "neutral-removed");
+});
+
+test("a real newer deployment never masks the verified current copy or its corruption", async ({
+  page,
+  site,
+}, info) => {
+  test.skip(info.project.name !== "desktop-light");
+  test.setTimeout(240000);
+  await page.goto(site.url + "#/");
+  await save(page);
+  const p = page.locator(".app-status");
+  const summary = p.locator("summary");
+  const statusBadge = p.locator(".lab-header-badge");
+  const updateDot = p.locator(".lab-header-update-dot");
+  await expect(statusBadge).toHaveAttribute("data-badge", "ready", {
+    timeout: 120000,
+  });
+  await expect(updateDot).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("verified-green.png") });
+
+  // The fixture serves a second production build with genuinely different assets.
+  site.release = 1;
+  await p.getByRole("button", { name: s.check, exact: true }).click();
+  await expect(p.locator("[data-version-state]")).toHaveText(s.outdated);
+  await expect(updateDot).toBeVisible();
+  await expect(statusBadge).toHaveAttribute("data-badge", "ready", {
+    timeout: 120000,
+  });
+  await expect(summary).toHaveAccessibleName(s.title);
+  await expect(summary).toHaveAccessibleDescription(
+    `${s.outdated} ${s.offlineSummary.offlineReady}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("verified-green-with-update.png"),
+  });
+  const geometry = await statusBadge.evaluate((status) => {
+    const b = status.getBoundingClientRect();
+    const visual = status.parentElement!.getBoundingClientRect();
+    const dot = status
+      .parentElement!.querySelector(".lab-header-update-dot")!
+      .getBoundingClientRect();
+    return {
+      size: [b.width, b.height],
+      bottomOffset: b.bottom - visual.bottom,
+      rightOffset: b.right - visual.right,
+      separate: dot.bottom <= b.top,
+    };
+  });
+  expect(geometry).toEqual({
+    size: [15, 15],
+    bottomOffset: 3,
+    rightOffset: 5,
+    separate: true,
+  });
+
+  // A real cached encoder resource is now corrupt. Trigger an actual inventory
+  // and retain the newer-release hint rather than masking its unavailability.
+  const manifest = JSON.parse(
+    await readFile("dist/encoder-manifest.json", "utf8"),
+  );
+  const asset = manifest.files.find((f: { path: string }) =>
+    f.path.endsWith(".wasm"),
+  ).path;
+  await page.evaluate(async (path) => {
+    for (const name of await caches.keys()) {
+      if (name.includes("video-lab-offline:/video-lab/:encoder:")) {
+        await (
+          await caches.open(name)
+        ).put(
+          new URL(path, location.href),
+          new Response("corrupt encoder bytes"),
+        );
+      }
+    }
+  }, asset);
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await expect(p.locator("[data-offline-ready]")).toHaveAttribute(
+    "data-offline-ready",
+    "false",
+    { timeout: 120000 },
+  );
+  await expect(statusBadge).toHaveAttribute("data-badge", "unavailable", {
+    timeout: 120000,
+  });
+  await expect(updateDot).toBeVisible();
+  await expect(summary).toHaveAccessibleDescription(
+    `${s.outdated} ${s.offlineSummary.offlineIncomplete}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("corrupt-red-with-update.png"),
   });
 });

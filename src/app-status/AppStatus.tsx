@@ -4,6 +4,7 @@ import { useAppStatus } from "./useAppStatus";
 import { appStatusStrings as s } from "./strings";
 import { runningCommit, runningBuild } from "./identity";
 import { InstallApp } from "../install/InstallApp";
+import { indicatorState, StatusIndicator } from "./indicator";
 import "./style.css";
 export function AppStatus() {
   const app = useAppStatus(),
@@ -37,6 +38,17 @@ export function AppStatus() {
           : available
             ? s.outdated
             : s[app.version];
+  const offlineLabel = app.removing
+    ? s.removing
+    : app.checkingOffline
+      ? s.verifyingOffline
+      : app.saving && app.cancelling
+        ? s.cancelling
+        : app.downloadFailed && !app.ready
+          ? s.downloadFailed
+          : app.interrupted && !transferring && !app.ready
+            ? s.paused
+            : s.offlineSummary[app.offline];
   function close() {
     if (details.current) details.current.open = false;
     details.current?.querySelector("summary")?.focus();
@@ -120,26 +132,32 @@ export function AppStatus() {
           }
         }}
       >
-        <summary>
-          <span className="app-status-label">
-            {s.title} <span aria-hidden="true">▾</span>
-          </span>
-          <span className="release-status" data-release-state={freshness}>
-            <span
-              className={`app-status-badge${available ? " app-update-badge" : ""}`}
-              role="status"
-              aria-live="polite"
-            >
+        <summary
+          aria-label={s.title}
+          aria-describedby="app-version-summary app-offline-summary"
+          title={`${s.title}: ${versionLabel}. ${offlineLabel}`}
+        >
+          <StatusIndicator
+            state={indicatorState(app)}
+            updateAvailable={Boolean(available)}
+          />
+          <span className="app-status-label">{s.title}</span>
+          <span
+            className="release-status app-status-sr-only"
+            data-release-state={freshness}
+          >
+            <span id="app-version-summary" role="status" aria-live="polite">
               {versionLabel}
             </span>
           </span>
           <span
-            className="app-status-badge"
+            id="app-offline-summary"
+            className="app-status-sr-only"
             data-offline-state={app.offline}
             role="status"
             aria-live="polite"
           >
-            {app.removing ? s.removing : s.offlineSummary[app.offline]}
+            {offlineLabel}
           </span>
         </summary>
         <div className="app-status-content" ref={content}>

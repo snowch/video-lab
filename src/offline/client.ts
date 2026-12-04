@@ -17,15 +17,14 @@ export function workerMessage(
 }> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
+    // STATUS/DETAILS/ENCODER_STATUS hash the actual offline cache. A
+    // short control-RPC deadline is not appropriate for those inventories.
     const timeout = setTimeout(
       () => {
         channel.port1.close();
         reject(new Error("Offline worker timeout"));
       },
-      typeof message === "string" &&
-        ["STATUS", "DETAILS", "ENCODER_STATUS", "CANCEL", "ACTIVATE"].includes(
-          message,
-        )
+      typeof message === "string" && ["CANCEL", "ACTIVATE"].includes(message)
         ? 10000
         : 180000,
     );

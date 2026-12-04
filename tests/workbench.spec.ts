@@ -217,8 +217,16 @@ test("import renaming, source replay, cancel/retry and native command boundary",
     .click();
   await page.getByRole("button", { name: C.live.cancel, exact: true }).click();
   await expect(page.locator("main .status")).toHaveText(C.live.cancelled);
+  await expect(page.locator(".app-status .lab-header-badge")).toHaveAttribute(
+    "data-badge",
+    "neutral",
+  );
   await page.unrouteAll({ behavior: "wait" });
   await run(page);
+  await expect(page.locator(".app-status .lab-header-badge")).toHaveAttribute(
+    "data-badge",
+    "neutral",
+  );
   await page.getByText(C.files.replay, { exact: true }).click();
   const video = page.locator(".source-replay video");
   await expect(video).toBeVisible();

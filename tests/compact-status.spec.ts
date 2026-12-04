@@ -5,7 +5,8 @@ import { appStatusStrings as s } from "../src/app-status/strings";
 test("header status stays compact and its panel supports keyboard, dismissal and independent offline state", async ({
   page,
   context,
-}) => {
+}, info) => {
+  test.setTimeout(90000);
   const initialViewport = page.viewportSize()!;
   for (const entry of ["./#/", "./optional/command-workbench.html"]) {
     await page.setViewportSize(initialViewport);
@@ -25,6 +26,12 @@ test("header status stays compact and its panel supports keyboard, dismissal and
     // Firefox reports subpixel floating-point noise for an exact 44px box.
     expect(Math.round(closed!.height * 100) / 100).toBeGreaterThanOrEqual(44);
     expect(closed!.height).toBeLessThan(90);
+    if (info.project.name.startsWith("phone")) {
+      await summary.tap();
+      await expect(details).toHaveJSProperty("open", true);
+      await control.getByRole("button", { name: s.close, exact: true }).tap();
+      await expect(details).toHaveJSProperty("open", false);
+    }
     await summary.focus();
     await summary.press("Enter");
     await expect(control.locator("[data-running-identity]")).toBeVisible();
@@ -114,5 +121,65 @@ test("header status stays compact and its panel supports keyboard, dismissal and
         }),
       )
       .toBe(true);
+  }
+});
+
+test("single-line overlay fits each viewport in both app entries and preserves reduced motion", async ({
+  page,
+}, info) => {
+  test.skip(!["desktop-light", "desktop-dark"].includes(info.project.name));
+  for (const route of ["./", "./optional/command-workbench.html"]) {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(route);
+    const summary = page.locator(".app-status > details > summary");
+    const overlay = summary.locator(".lab-header-badge");
+    await expect(summary).toHaveAccessibleName(s.title);
+    await expect(overlay).toHaveAttribute("data-badge", "neutral");
+    for (const width of [320, 360, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await summary.evaluate((el) => {
+        const label = el.querySelector(".app-status-label")!;
+        const badge = el.querySelector(".lab-header-badge")!;
+        const icon = el.querySelector(".lab-header-visual")!;
+        const header = el.closest("header")!;
+        const l = label.getBoundingClientRect();
+        const i = icon.getBoundingClientRect();
+        const b = badge.getBoundingClientRect();
+        const h = header.getBoundingClientRect();
+        const c = el.getBoundingClientRect();
+        return {
+          labelFits:
+            l.width + 1 >= label.scrollWidth &&
+            l.height <= parseFloat(getComputedStyle(label).lineHeight) + 1,
+          badgeFits:
+            b.right <= c.right &&
+            b.bottom <= c.bottom &&
+            b.right > i.right &&
+            b.bottom > i.bottom,
+          headerFits:
+            h.left >= 0 &&
+            h.right <= innerWidth &&
+            header.scrollWidth <= header.clientWidth,
+          pageFits: document.documentElement.scrollWidth <= innerWidth,
+          hitHeight: c.height,
+          badgeSize: [b.width, b.height],
+          motion: getComputedStyle(badge.querySelector("svg")!).animationName,
+        };
+      });
+      expect(geometry).toMatchObject({
+        labelFits: true,
+        badgeFits: true,
+        headerFits: true,
+        pageFits: true,
+        badgeSize: [15, 15],
+        motion: "none",
+      });
+      expect(geometry.hitHeight).toBeGreaterThanOrEqual(48);
+      await page.screenshot({
+        path: info.outputPath(
+          `${route.includes("optional") ? "optional" : "main"}-${width}.png`,
+        ),
+      });
+    }
   }
 });

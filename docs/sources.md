@@ -44,6 +44,10 @@ Accessed 17 October 2026. Definitions are original teaching text; no source pros
 
 The first three web references were fetched during the implementation. Codec identity, frame timing, decoded audio block structure and all displayed fixture numbers are executable claims checked against the committed media with native tools. The sources above do not imply the browser exposes a reliable frame index. No WebCodecs API is used.
 
+## Compact status icons
+
+The cloud-download and check icons reproduce the Material Symbols Rounded glyphs used in Pico Embedded Systems Lab’s shared header control. Copyright Google; Apache-2.0; the complete licence is shipped at `legal/MATERIAL-SYMBOLS-LICENSE.txt`. Badge geometry and state palette follow that reference.
+
 ## Asset and software rights
 
 The complete sample source, generation commands, version record, measurement output and rights statement are in [the media record](notes/module-0/media/README.md). The build-queue data, original captures, synthetic tone and original diagrams are Copyright © 2026 Christopher Snow. The optional Big Buck Bunny excerpt is a separately credited CC BY 3.0 asset, described below. No proprietary tutorial text is copied. Fonts are served locally; bundled KaTeX assets retain their MIT licence, while ordinary interface text uses system fonts.
